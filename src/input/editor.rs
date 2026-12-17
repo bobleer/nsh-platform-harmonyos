@@ -43,7 +43,7 @@ impl Input {
     pub(crate) fn test_text(&self) -> String {
         self.state.borrow().text.clone()
     }
-    #[cfg(feature = "dev")]
+    #[cfg(any(feature = "dev", feature = "api-23"))]
     pub(crate) fn is_focused(&self) -> bool {
         self.state.borrow().is_focused()
     }
@@ -72,6 +72,14 @@ impl Input {
                 ..Default::default()
             });
         }
+    }
+    pub(crate) fn passes_key(&self, stroke: Option<&nsh_core::keymap::Keystroke>) -> bool {
+        let config = self.config.borrow();
+        nsh_core::keyboard::input_passes_key(
+            stroke,
+            config.multiline && !config.secure,
+            self.is_composing(),
+        )
     }
     pub(crate) fn is_composing(&self) -> bool {
         self.state.borrow().is_composing()
@@ -665,6 +673,9 @@ impl Input {
         *self.config.borrow_mut() = config;
         self.update();
         if let Some(owner) = self.owner.upgrade() {
+            if owner.has_accessibility_provider() {
+                owner.accessibility_state.changed(&owner);
+            }
             owner.interaction.events(&owner, owner.interaction.mask())?;
         }
         Ok(())
@@ -760,7 +771,7 @@ impl Input {
                 )
                 .unwrap_or_default(),
                 api23: cfg!(feature = "api-23"),
-                hidden: accessibility.hidden,
+                hidden: accessibility.hidden || owner.has_accessibility_provider(),
                 accessible: accessibility.accessible,
                 disabled: accessibility.state.disabled,
             }),
